@@ -15,7 +15,7 @@ set -e
 
 # Default settings
 MODE="${1:-interactive}"
-HOST="${2:-https://app.thanhhieutiet.shop}"
+HOST="${2:-https://hanoigo.hanoi.gov.vn}"
 WORKERS="${3:-4}"
 
 # Color codes

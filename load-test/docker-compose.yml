@@ -6,11 +6,14 @@ services:
       - "8089:8089"
     volumes:
       - ./locustfile.py:/mnt/locust/locustfile.py:ro
-    command: -f /mnt/locust/locustfile.py --master -H ${LOCUST_HOST:-https://app.thanhhieutiet.shop}
+    command: -f /mnt/locust/locustfile.py --master -H ${LOCUST_HOST:-https://hanoigo.hanoi.gov.vn}
     environment:
       - TEST_MODE=${TEST_MODE:-performance}
-      - USE_RANGE_HEADER=${USE_RANGE_HEADER:-true}
-      - LOCUST_HOST=${LOCUST_HOST:-https://app.thanhhieutiet.shop}
+      - USE_RANGE_HEADER=${USE_RANGE_HEADER:-false}
+      - LOCUST_HOST=${LOCUST_HOST:-https://hanoigo.hanoi.gov.vn}
+    extra_hosts:
+      - "hanoigo.hanoi.gov.vn:101.99.57.35"
+      - "hanoigo.hanoi.gov.vn:183.91.24.24"
     networks:
       - loadtest-net
     restart: unless-stopped
@@ -22,8 +25,11 @@ services:
     command: -f /mnt/locust/locustfile.py --worker --master-host=locust-master
     environment:
       - TEST_MODE=${TEST_MODE:-performance}
-      - USE_RANGE_HEADER=${USE_RANGE_HEADER:-true}
-      - LOCUST_HOST=${LOCUST_HOST:-https://app.thanhhieutiet.shop}
+      - USE_RANGE_HEADER=${USE_RANGE_HEADER:-false}
+      - LOCUST_HOST=${LOCUST_HOST:-https://hanoigo.hanoi.gov.vn}
+    extra_hosts:
+      - "hanoigo.hanoi.gov.vn:101.99.57.35"
+      - "hanoigo.hanoi.gov.vn:183.91.24.24"
     deploy:
       replicas: 4
     depends_on:

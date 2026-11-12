@@ -11,7 +11,7 @@
 
 param (
     [string]$Mode = "interactive",
-    [string]$TargetHost = "https://app.thanhhieutiet.shop",
+    [string]$TargetHost = "https://hanoigo.hanoi.gov.vn",
     [int]$Workers = 4
 )
 

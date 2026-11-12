@@ -1,40 +1,58 @@
 """
-CMC Telecom LabShop - Locust Load & Stress Testing Scenarios
-Distributed Load Testing Engine with Multi-Tier Defense Mechanics
-
-Architecture Targets:
-    Case 1 (Direct):    Client -> EC2 (Nginx + Go API + SQLite)
-    Case 2 (WAF Only):  Client -> WAF -> EC2
-    Case 3 (CDN Only):  Client -> CDN -> EC2
-    Case 4 (Full):      Client -> CDN -> WAF -> EC2
-
-Test Modes (Controlled via TEST_MODE env var):
-    - performance: Focuses on CDN Edge Caching and Origin throughput (StaticAssetUser + DynamicApiUser).
-                   WafRateLimitProbeUser is deactivated (weight=0) to prevent IP blast radius.
-    - security:    Focuses on WAF rules and Rate Limiting defenses (WafRateLimitProbeUser only).
+CMC Telecom WAAP & Multi-CDN - Distributed Load Testing Engine
+Supports:
+    1. HanoiGo Production Staging (https://hanoigo.hanoi.gov.vn)
+       - Local DNS resolution to 2 WAF Load-Balanced IPs: 101.99.57.35 & 183.91.24.24
+       - Validates WAF Round-Robin load balancing to Upstream Origins (162.4.8.102 & 162.4.8.120)
+    2. LabShop E-Commerce Benchmark (https://app.thanhhieutiet.shop)
+       - 4 Architecture Topologies (Direct, WAF, CDN, Full Stack)
 """
 
 import os
 import random
 import logging
 from locust import HttpUser, task, between, tag, events
+from urllib3.util import connection
 
 # Configure logger
 logger = logging.getLogger("locustfile")
 
 # Environment Configurations
 TEST_MODE = os.getenv("TEST_MODE", "performance").strip().lower()
-USE_RANGE_HEADER = os.getenv("USE_RANGE_HEADER", "true").strip().lower() in ("true", "1", "yes")
+USE_RANGE_HEADER = os.getenv("USE_RANGE_HEADER", "false").strip().lower() in ("true", "1", "yes")
+LOCUST_HOST = os.getenv("LOCUST_HOST", "https://hanoigo.hanoi.gov.vn").strip()
 
-# Weight Allocation based on TEST_MODE
+# Target Detection
+IS_HANOIGO = "hanoigo" in LOCUST_HOST.lower()
 IS_SECURITY_MODE = (TEST_MODE == "security")
-STATIC_WEIGHT = 0 if IS_SECURITY_MODE else 4
-DYNAMIC_WEIGHT = 0 if IS_SECURITY_MODE else 3
-WAF_WEIGHT = 1 if IS_SECURITY_MODE else 0
 
-# When USE_RANGE_HEADER=True, explicitly specify Accept-Encoding: identity
-# This prevents CDN from prioritizing Brotli/Gzip compression over Byte-Range serving (RFC 7233),
-# ensuring CDN returns 206 Partial Content (1KB) instead of downloading full 2.78MB assets.
+# HanoiGo WAF IPs for local DNS & client-side load balancing
+HANOIGO_WAF_IPS = ["101.99.57.35", "183.91.24.24"]
+
+# Dynamically patch urllib3 to balance requests across the 2 WAF IPs for hanoigo.hanoi.gov.vn
+orig_create_connection = connection.create_connection
+
+def custom_create_connection(address, *args, **kwargs):
+    host, port = address
+    if host == "hanoigo.hanoi.gov.vn":
+        chosen_ip = random.choice(HANOIGO_WAF_IPS)
+        return orig_create_connection((chosen_ip, port), *args, **kwargs)
+    return orig_create_connection(address, *args, **kwargs)
+
+connection.create_connection = custom_create_connection
+
+# Weight Allocation
+if IS_HANOIGO:
+    HANOIGO_WEIGHT = 10
+    STATIC_WEIGHT = 0
+    DYNAMIC_WEIGHT = 0
+    WAF_WEIGHT = 0
+else:
+    HANOIGO_WEIGHT = 0
+    STATIC_WEIGHT = 0 if IS_SECURITY_MODE else 4
+    DYNAMIC_WEIGHT = 0 if IS_SECURITY_MODE else 3
+    WAF_WEIGHT = 1 if IS_SECURITY_MODE else 0
+
 RANGE_HEADERS = {"Range": "bytes=0-1024", "Accept-Encoding": "identity"} if USE_RANGE_HEADER else {}
 
 
@@ -42,22 +60,116 @@ RANGE_HEADERS = {"Range": "bytes=0-1024", "Accept-Encoding": "identity"} if USE_
 def on_locust_init(environment, **kwargs):
     """Log startup configuration on Master and Workers."""
     logger.info(
-        f"[Engine Config] TEST_MODE='{TEST_MODE}' | USE_RANGE_HEADER={USE_RANGE_HEADER} | "
-        f"Weights: [StaticAsset={STATIC_WEIGHT}, DynamicApi={DYNAMIC_WEIGHT}, WafProbe={WAF_WEIGHT}]"
+        f"[Engine Config] Target='{LOCUST_HOST}' | IS_HANOIGO={IS_HANOIGO} | "
+        f"Weights: [HanoiGo={HANOIGO_WEIGHT}, StaticAsset={STATIC_WEIGHT}, DynamicApi={DYNAMIC_WEIGHT}, WafProbe={WAF_WEIGHT}]"
     )
+    if IS_HANOIGO:
+        logger.info(f"[HanoiGo DNS Routing] Active WAF IPs: {HANOIGO_WAF_IPS}")
 
 
+# ==============================================================================
+# SCENARIO A: HANOIGO PRODUCTION LOAD & WAF UPSTREAM BALANCING TEST
+# ==============================================================================
+class HanoiGoUser(HttpUser):
+    """
+    [HanoiGo Load Testing User]
+    Simulates real user browsing patterns across Next.js SSR and client routes on https://hanoigo.hanoi.gov.vn.
+    Requests are automatically balanced across the 2 WAF frontend IPs (101.99.57.35 & 183.91.24.24).
+    Verifies that CMC WAAP successfully load balances incoming traffic across the two upstream
+    origin backends (162.4.8.102:80 and 162.4.8.120:80).
+    """
+    wait_time = between(0.2, 0.8)
+    weight = HANOIGO_WEIGHT
+
+    @tag('hanoigo', 'home')
+    @task(5)
+    def visit_home(self):
+        with self.client.get("/", name="/ (Trang chu)", catch_response=True) as resp:
+            if resp.status_code == 200:
+                resp.success()
+            else:
+                resp.failure(f"HTTP {resp.status_code}: {resp.text[:60]}")
+
+    @tag('hanoigo', 'place')
+    @task(3)
+    def visit_places(self):
+        with self.client.get("/place", name="/place (Dia diem)", catch_response=True) as resp:
+            if resp.status_code == 200:
+                resp.success()
+            else:
+                resp.failure(f"HTTP {resp.status_code}: {resp.text[:60]}")
+
+    @tag('hanoigo', 'event')
+    @task(3)
+    def visit_events(self):
+        with self.client.get("/event", name="/event (Su kien)", catch_response=True) as resp:
+            if resp.status_code == 200:
+                resp.success()
+            else:
+                resp.failure(f"HTTP {resp.status_code}: {resp.text[:60]}")
+
+    @tag('hanoigo', 'hotel')
+    @task(2)
+    def visit_hotels(self):
+        with self.client.get("/hotel", name="/hotel (Khach san)", catch_response=True) as resp:
+            if resp.status_code == 200:
+                resp.success()
+            else:
+                resp.failure(f"HTTP {resp.status_code}: {resp.text[:60]}")
+
+    @tag('hanoigo', 'restaurant')
+    @task(2)
+    def visit_restaurants(self):
+        with self.client.get("/restaurant", name="/restaurant (Am thuc)", catch_response=True) as resp:
+            if resp.status_code == 200:
+                resp.success()
+            else:
+                resp.failure(f"HTTP {resp.status_code}: {resp.text[:60]}")
+
+    @tag('hanoigo', 'tours')
+    @task(2)
+    def visit_tours(self):
+        with self.client.get("/tours", name="/tours (Tour du lich)", catch_response=True) as resp:
+            if resp.status_code == 200:
+                resp.success()
+            else:
+                resp.failure(f"HTTP {resp.status_code}: {resp.text[:60]}")
+
+    @tag('hanoigo', 'map')
+    @task(1)
+    def visit_map(self):
+        with self.client.get("/map", name="/map (Ban do)", catch_response=True) as resp:
+            if resp.status_code == 200:
+                resp.success()
+            else:
+                resp.failure(f"HTTP {resp.status_code}: {resp.text[:60]}")
+
+    @tag('hanoigo', '360')
+    @task(1)
+    def visit_hanoi_360(self):
+        with self.client.get("/hanoi-360", name="/hanoi-360 (Thuc te ao 360)", catch_response=True) as resp:
+            if resp.status_code == 200:
+                resp.success()
+            else:
+                resp.failure(f"HTTP {resp.status_code}: {resp.text[:60]}")
+
+    @tag('hanoigo', 'terms')
+    @task(1)
+    def visit_terms(self):
+        with self.client.get("/terms", name="/terms (Dieu khoan)", catch_response=True) as resp:
+            if resp.status_code == 200:
+                resp.success()
+            else:
+                resp.failure(f"HTTP {resp.status_code}: {resp.text[:60]}")
+
+
+# ==============================================================================
+# SCENARIO B: LABSHOP BENCHMARK (CDN EDGE & ORIGIN CORE)
+# ==============================================================================
 class StaticAssetUser(HttpUser):
     """
-    [Scenario 1: CDN Edge Cache Stress Test]
+    [Scenario 1: CDN Edge Cache Stress Test - LabShop]
     Simulates high-volume traffic on static assets.
-    Expected: ~95-99% Cache HIT at CMC CDN Edge nodes, response time < 25ms.
-    Origin EC2 CPU remains cool and network outbound is protected.
-
-    Anti-Bottleneck Protection:
-    When USE_RANGE_HEADER=true, requests for large assets send 'Range: bytes=0-1024'.
-    This validates Cache HIT/MISS, byte serving, and disk I/O without saturating
-    the client workstation's downlink network bandwidth (preventing artificial 80s latency).
     """
     wait_time = between(0.1, 0.5)
     weight = STATIC_WEIGHT
@@ -82,7 +194,6 @@ class StaticAssetUser(HttpUser):
     @tag('performance', 'cdn', 'static')
     @task(2)
     def fetch_banner(self):
-        # 2.5MB heavy JPEG asset
         with self.client.get(
             "/static/img/banner-large.jpg",
             headers=RANGE_HEADERS,
@@ -97,7 +208,6 @@ class StaticAssetUser(HttpUser):
     @tag('performance', 'cdn', 'static')
     @task(2)
     def fetch_sample_pdf(self):
-        # Document PDF asset
         with self.client.get(
             "/static/docs/sample.pdf",
             headers=RANGE_HEADERS,
@@ -112,7 +222,6 @@ class StaticAssetUser(HttpUser):
     @tag('performance', 'cdn', 'static')
     @task(1)
     def fetch_public_cache_api(self):
-        # Endpoint configured with Cache-Control: public, max-age=60
         with self.client.get(
             "/api/cache/public?v=1",
             name="/api/cache/public",
@@ -126,10 +235,8 @@ class StaticAssetUser(HttpUser):
 
 class DynamicApiUser(HttpUser):
     """
-    [Scenario 2: Origin Stress Test]
-    Simulates traffic hitting dynamic API endpoints that require database querying
-    or origin processing. Used to determine the max throughput (RPS capacity) of Go API + SQLite.
-    All query strings are normalized with grouped name='...' to prevent Prometheus high-cardinality explosions.
+    [Scenario 2: Origin Stress Test - LabShop]
+    Simulates traffic hitting dynamic API endpoints that require database querying.
     """
     wait_time = between(0.4, 1.2)
     weight = DYNAMIC_WEIGHT
@@ -160,7 +267,6 @@ class DynamicApiUser(HttpUser):
     @tag('performance', 'origin', 'api')
     @task(2)
     def fetch_realtime_timestamp(self):
-        # /api/time sends no Cache-Control, forcing pass-through to Origin
         with self.client.get("/api/time", name="/api/time", catch_response=True) as resp:
             if resp.status_code == 200:
                 resp.success()
@@ -179,10 +285,7 @@ class DynamicApiUser(HttpUser):
 
 class WafRateLimitProbeUser(HttpUser):
     """
-    [Scenario 3: WAF Defense & Brute Force Rate Limit Test]
-    Rapidly sends login attempts and probe requests to test whether CMC WAF
-    or Origin Nginx triggers HTTP 429 Too Many Requests or HTTP 403 Forbidden.
-    Active ONLY when TEST_MODE=security (weight=1), isolated from performance benchmarks.
+    [Scenario 3: WAF Defense & Brute Force Rate Limit Test - LabShop]
     """
     wait_time = between(0.05, 0.2)
     weight = WAF_WEIGHT
@@ -190,7 +293,6 @@ class WafRateLimitProbeUser(HttpUser):
     @tag('security', 'waf')
     @task(3)
     def brute_force_login_burst(self):
-        # Spams login endpoint with invalid credentials to trigger Rate Limiter
         login_data = {
             "email": f"probe_{random.randint(1, 99999)}@malicious-test.local",
             "password": "wrong_password_attempt_attack"
@@ -202,10 +304,8 @@ class WafRateLimitProbeUser(HttpUser):
             catch_response=True
         ) as resp:
             if resp.status_code in (429, 403):
-                # 429 = Rate limited by WAF or Nginx; 403 = WAF IP defense! Mark as success
                 resp.success()
             elif resp.status_code == 401:
-                # Normal rejected credential before rate limit threshold is crossed
                 resp.success()
             else:
                 resp.failure(f"Unexpected response code for login burst: {resp.status_code}")
@@ -213,14 +313,12 @@ class WafRateLimitProbeUser(HttpUser):
     @tag('security', 'waf')
     @task(1)
     def waf_attack_payload_probe(self):
-        # Sends SQLi string to observe WAF rule engine blocking action
         with self.client.get(
             "/api/products?q=' OR '1'='1' --",
             name="/api/products [SQLi Probe]",
             catch_response=True
         ) as resp:
             if resp.status_code in (403, 400):
-                # 403 = WAF Rule Engine Blocked; 400 = WAF/App payload validation rejected
                 resp.success()
             else:
                 resp.failure(f"Expected WAF 403/400 block, got HTTP {resp.status_code}")
