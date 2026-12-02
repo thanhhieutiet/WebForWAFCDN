@@ -40,7 +40,7 @@ export function Navbar(): React.JSX.Element {
   const navLinks = [
     { label: 'Cửa hàng', href: '/products' },
     { label: 'Hướng dẫn Lab', href: '/tutorial' },
-    { label: 'Tài liệu API', href: '/docs' },
+    ...(isAdmin ? [{ label: 'Tài liệu API', href: '/docs' }] : []),
     ...(isAdmin ? [{ label: 'Quản trị', href: '/admin', isBadge: true }] : []),
   ];
 
@@ -210,15 +210,9 @@ export function Navbar(): React.JSX.Element {
             <div className="flex items-center gap-2">
               <Link
                 to="/login"
-                className="rounded-control px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors"
-              >
-                Đăng nhập
-              </Link>
-              <Link
-                to="/register"
                 className="rounded-control bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-teal-700 transition-colors"
               >
-                Đăng ký
+                Đăng nhập
               </Link>
             </div>
           )}

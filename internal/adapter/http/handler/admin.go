@@ -11,6 +11,7 @@ import (
 	"labshop/internal/domain/catalog"
 	"labshop/internal/domain/money"
 	domainorder "labshop/internal/domain/order"
+	"labshop/internal/domain/user"
 	adminuc "labshop/internal/usecase/admin"
 )
 
@@ -50,6 +51,15 @@ type UpdateOrderStatusRequest struct {
 type ReplyTicketRequest struct {
 	Message string `json:"message"`
 	Close   bool   `json:"close"`
+}
+
+type CreateUserRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+	Name     string `json:"name"`
+	Phone    string `json:"phone"`
+	Address  string `json:"address"`
+	Role     string `json:"role"`
 }
 
 type DayRevenueDTO struct {
@@ -270,6 +280,29 @@ func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		"page":      page,
 		"page_size": pageSize,
 	})
+}
+
+func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
+	var req CreateUserRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		presenter.Error(w, r, err)
+		return
+	}
+
+	u, err := h.adminUC.CreateUser(r.Context(), adminuc.CreateUserInput{
+		Email:    req.Email,
+		Password: req.Password,
+		Name:     req.Name,
+		Phone:    req.Phone,
+		Address:  req.Address,
+		Role:     user.Role(req.Role),
+	})
+	if err != nil {
+		presenter.Error(w, r, err)
+		return
+	}
+
+	presenter.JSON(w, http.StatusCreated, toUserDTO(u))
 }
 
 func (h *AdminHandler) GetStats(w http.ResponseWriter, r *http.Request) {

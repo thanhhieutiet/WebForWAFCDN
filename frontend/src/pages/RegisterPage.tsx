@@ -1,18 +1,7 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
+import React from 'react';
+import { Link } from 'react-router-dom';
 import {
   ShieldCheck,
-  Eye,
-  EyeOff,
-  Lock,
-  Mail,
-  User,
-  Phone,
-  MapPin,
-  AlertCircle,
   ArrowRight,
   Shield,
   LockKeyhole,
@@ -20,77 +9,11 @@ import {
   Moon,
   Server,
 } from 'lucide-react';
-import { api, ApiError } from '@/lib/api';
-import { useAuth } from '@/lib/authContext';
 import { useTheme } from '@/lib/themeContext';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { toast } from 'sonner';
-import { getErrorMessage } from '@/lib/messages';
-import type { User as UserType } from '@/types';
-
-const registerSchema = z.object({
-  name: z.string().min(2, 'Họ và tên phải có ít nhất 2 ký tự'),
-  email: z.string().email('Địa chỉ email không hợp lệ'),
-  password: z
-    .string()
-    .min(8, 'Mật khẩu phải có ít nhất 8 ký tự')
-    .regex(/[A-Z]/, 'Cần ít nhất 1 chữ hoa')
-    .regex(/[0-9]/, 'Cần ít nhất 1 chữ số'),
-  phone: z.string().min(9, 'Số điện thoại không hợp lệ'),
-  address: z.string().min(5, 'Địa chỉ giao hàng quá ngắn'),
-});
-
-type RegisterFormData = z.infer<typeof registerSchema>;
 
 export function RegisterPage(): React.JSX.Element {
-  const { login } = useAuth();
   const { resolvedTheme, toggleTheme } = useTheme();
-  const navigate = useNavigate();
-
-  const [showPassword, setShowPassword] = useState(false);
-  const [generalError, setGeneralError] = useState<string | null>(null);
-
-  const {
-    register,
-    handleSubmit,
-    setError,
-    formState: { errors, isSubmitting },
-  } = useForm<RegisterFormData>({
-    resolver: zodResolver(registerSchema),
-    defaultValues: {
-      name: '',
-      email: '',
-      password: '',
-      phone: '',
-      address: '',
-    },
-  });
-
-  const onSubmit = async (data: RegisterFormData) => {
-    try {
-      setGeneralError(null);
-      const res = await api.post<{ token: string; user: UserType }>('/api/auth/register', data, {
-        skipAuth: true,
-      });
-
-      login(res.data.token, res.data.user);
-      toast.success('Đăng ký tài khoản thành công!');
-      navigate('/');
-    } catch (err: any) {
-      if (err instanceof ApiError) {
-        if (err.details && err.details.length > 0) {
-          err.details.forEach((issue) => {
-            const field = issue.field as keyof RegisterFormData;
-            setError(field, { message: issue.issue });
-          });
-        }
-        setGeneralError(err.message);
-      } else {
-        setGeneralError(getErrorMessage('validation_error'));
-      }
-    }
-  };
 
   return (
     <div className="flex min-h-screen w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-teal-500 selection:text-white">
@@ -213,134 +136,35 @@ export function RegisterPage(): React.JSX.Element {
           {/* Form Header */}
           <div className="space-y-1.5 text-center lg:text-left">
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Đăng ký tài khoản
+              Đăng ký công khai đã đóng
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Nhập thông tin cá nhân để tạo tài khoản người dùng LabShop
+              Hệ thống LabShop chỉ cấp phát tài khoản nội bộ thông qua Quản trị viên.
             </p>
           </div>
 
-          {/* Register Card */}
+          {/* Notice Card */}
           <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-xl shadow-slate-200/50 dark:border-slate-800/80 dark:bg-slate-900/90 dark:shadow-none space-y-5 backdrop-blur-sm">
-            {generalError && (
-              <div className="rounded-xl bg-rose-50 p-3.5 text-xs text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 flex items-start gap-2.5 border border-rose-200/60 dark:border-rose-900/40">
-                <AlertCircle className="h-4 w-4 shrink-0 text-rose-500 mt-0.5" />
-                <span className="leading-relaxed">{generalError}</span>
+            <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-xs text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 border border-amber-200/70 dark:border-amber-900/50">
+              <LockKeyhole className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+              <div className="space-y-1.5 leading-relaxed">
+                <p className="font-semibold">Không hỗ trợ tự đăng ký tài khoản</p>
+                <p className="text-amber-800/90 dark:text-amber-300/90">
+                  Để bảo vệ tài liệu API và môi trường thực hành WAAP/CDN, chỉ tài khoản Quản trị viên (Admin) mới có quyền tạo mới và phân quyền người dùng.
+                </p>
               </div>
-            )}
+            </div>
 
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Họ và tên <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <Input
-                    placeholder="Nguyễn Văn A"
-                    {...register('name')}
-                    error={!!errors.name}
-                    className="pl-9 text-xs h-10 rounded-xl"
-                  />
-                  <User className="absolute left-3 top-3 h-4 w-4 text-slate-400 pointer-events-none" />
-                </div>
-                {errors.name && <p className="text-[11px] text-rose-500">{errors.name.message}</p>}
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Địa chỉ Email <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <Input
-                    type="email"
-                    placeholder="name@example.com"
-                    autoComplete="email"
-                    {...register('email')}
-                    error={!!errors.email}
-                    className="pl-9 text-xs h-10 rounded-xl"
-                  />
-                  <Mail className="absolute left-3 top-3 h-4 w-4 text-slate-400 pointer-events-none" />
-                </div>
-                {errors.email && <p className="text-[11px] text-rose-500">{errors.email.message}</p>}
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Mật khẩu (≥ 8 ký tự, có chữ hoa và số) <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <Input
-                    type={showPassword ? 'text' : 'password'}
-                    placeholder="••••••••"
-                    autoComplete="new-password"
-                    {...register('password')}
-                    error={!!errors.password}
-                    className="pl-9 pr-9 text-xs h-10 rounded-xl"
-                  />
-                  <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-400 pointer-events-none" />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition"
-                    aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-                {errors.password && <p className="text-[11px] text-rose-500">{errors.password.message}</p>}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Số điện thoại <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Input
-                      placeholder="0912345678"
-                      {...register('phone')}
-                      error={!!errors.phone}
-                      className="pl-9 text-xs h-10 rounded-xl"
-                    />
-                    <Phone className="absolute left-3 top-3 h-4 w-4 text-slate-400 pointer-events-none" />
-                  </div>
-                  {errors.phone && <p className="text-[11px] text-rose-500">{errors.phone.message}</p>}
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Địa chỉ giao hàng <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Input
-                      placeholder="Hà Nội, Việt Nam"
-                      {...register('address')}
-                      error={!!errors.address}
-                      className="pl-9 text-xs h-10 rounded-xl"
-                    />
-                    <MapPin className="absolute left-3 top-3 h-4 w-4 text-slate-400 pointer-events-none" />
-                  </div>
-                  {errors.address && <p className="text-[11px] text-rose-500">{errors.address.message}</p>}
-                </div>
-              </div>
-
+            <Link to="/login" className="block">
               <Button
-                type="submit"
+                type="button"
                 size="lg"
-                loading={isSubmitting}
-                className="w-full gap-2 rounded-xl h-10 bg-teal-600 hover:bg-teal-700 text-white font-medium shadow-md shadow-teal-600/20 transition-all mt-3"
+                className="w-full gap-2 rounded-xl h-10 bg-teal-600 hover:bg-teal-700 text-white font-medium shadow-md shadow-teal-600/20 transition-all"
               >
-                <span>Tạo tài khoản LabShop</span>
+                <span>Quay lại trang Đăng nhập</span>
                 <ArrowRight className="h-4 w-4" />
               </Button>
-            </form>
-
-            <div className="text-center text-xs text-slate-500 dark:text-slate-400 pt-3 border-t border-slate-100 dark:border-slate-800/80">
-              Đã có tài khoản?{' '}
-              <Link to="/login" className="font-semibold text-teal-600 hover:text-teal-700 dark:text-teal-400 hover:underline">
-                Đăng nhập ngay
-              </Link>
-            </div>
+            </Link>
           </div>
         </div>
       </div>

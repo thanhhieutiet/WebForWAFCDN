@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"labshop/internal/domain/catalog"
 	"labshop/internal/domain/errs"
@@ -35,6 +36,15 @@ type UpdateProductInput struct {
 	Status      *catalog.ProductStatus
 }
 
+type CreateUserInput struct {
+	Email    string
+	Password string
+	Name     string
+	Phone    string
+	Address  string
+	Role     user.Role
+}
+
 type Usecase struct {
 	catalogRepo port.CatalogRepository
 	orderRepo   port.OrderRepository
@@ -42,6 +52,7 @@ type Usecase struct {
 	userRepo    port.UserRepository
 	adminRepo   port.AdminRepository
 	txManager   port.TxManager
+	hasher      port.PasswordHasher
 	idGen       port.IDGenerator
 }
 
@@ -52,6 +63,7 @@ func New(
 	userRepo port.UserRepository,
 	adminRepo port.AdminRepository,
 	txManager port.TxManager,
+	hasher port.PasswordHasher,
 	idGen port.IDGenerator,
 ) *Usecase {
 	return &Usecase{
@@ -61,6 +73,7 @@ func New(
 		userRepo:    userRepo,
 		adminRepo:   adminRepo,
 		txManager:   txManager,
+		hasher:      hasher,
 		idGen:       idGen,
 	}
 }
@@ -258,6 +271,58 @@ func (u *Usecase) ListUsers(ctx context.Context, limit, offset int) ([]user.User
 		offset = 0
 	}
 	return u.userRepo.List(ctx, limit, offset)
+}
+
+func (u *Usecase) CreateUser(ctx context.Context, in CreateUserInput) (*user.User, error) {
+	email := strings.TrimSpace(strings.ToLower(in.Email))
+	if email == "" || !strings.Contains(email, "@") || !strings.Contains(email, ".") {
+		return nil, errs.NewValidation("invalid email", errs.FieldViolation{Field: "email", Issue: "valid email required"})
+	}
+
+	if utf8.RuneCountInString(in.Password) < 10 {
+		return nil, errs.NewValidation("password too short", errs.FieldViolation{Field: "password", Issue: "must be at least 10 characters"})
+	}
+
+	role := user.Role(strings.TrimSpace(strings.ToLower(string(in.Role))))
+	if role == "" {
+		role = user.RoleCustomer
+	}
+	if role != user.RoleCustomer && role != user.RoleAdmin {
+		return nil, errs.NewValidation("invalid role", errs.FieldViolation{Field: "role", Issue: "must be customer or admin"})
+	}
+
+	existing, err := u.userRepo.GetByEmail(ctx, email)
+	if err == nil && existing != nil {
+		return nil, errs.NewConflict("email already registered")
+	}
+
+	hash, err := u.hasher.Hash(in.Password)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now()
+	newUser := &user.User{
+		ID:           u.idGen.NewID(),
+		Email:        email,
+		PasswordHash: hash,
+		Name:         strings.TrimSpace(in.Name),
+		Phone:        strings.TrimSpace(in.Phone),
+		Address:      strings.TrimSpace(in.Address),
+		Role:         role,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+
+	if err := newUser.Validate(); err != nil {
+		return nil, err
+	}
+
+	if err := u.userRepo.Create(ctx, newUser); err != nil {
+		return nil, err
+	}
+
+	return newUser, nil
 }
 
 // Stats

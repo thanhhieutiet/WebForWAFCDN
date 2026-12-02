@@ -65,12 +65,19 @@ func NewUnauthorized(message string) *DomainError {
 }
 
 func NewForbidden(message string) *DomainError {
+	return NewForbiddenWithCode("forbidden", message)
+}
+
+func NewForbiddenWithCode(code, message string) *DomainError {
+	if code == "" {
+		code = "forbidden"
+	}
 	if message == "" {
 		message = "access denied"
 	}
 	return &DomainError{
 		Kind:    KindForbidden,
-		Code:    "forbidden",
+		Code:    code,
 		Message: message,
 	}
 }

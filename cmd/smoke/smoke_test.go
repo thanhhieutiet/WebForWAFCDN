@@ -88,7 +88,7 @@ func TestSmokeSuite(t *testing.T) {
 	orderUC := orderuc.New(orderRepo, cartRepo, catalogRepo, couponRepo, paymentGw, txManager, idGen)
 	reviewUC := reviewuc.New(reviewRepo, orderRepo, catalogRepo, idGen)
 	supportUC := supportuc.New(supportRepo, idGen)
-	adminUC := adminuc.New(catalogRepo, orderRepo, supportRepo, userRepo, adminRepo, txManager, idGen)
+	adminUC := adminuc.New(catalogRepo, orderRepo, supportRepo, userRepo, adminRepo, txManager, hasher, idGen)
 	scenarioRepo := embedded.MustNewRepository()
 	tutorialUC := tutorialuc.New(scenarioRepo)
 
@@ -118,6 +118,7 @@ func TestSmokeSuite(t *testing.T) {
 		ServeStatic:         true,
 		StaticDir:           filepath.Join(dir, "web", "static"),
 		CatalogCacheSeconds: 60,
+		EnableDocs:          true,
 	}
 
 	router := httpadapter.NewRouter(cfg, nil, labHandler, counter, businessHandlers)

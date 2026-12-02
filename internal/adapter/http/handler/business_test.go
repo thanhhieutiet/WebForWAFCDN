@@ -48,7 +48,7 @@ type uuidGen struct{}
 
 func (uuidGen) NewID() string { return uuid.NewString() }
 
-func setupTestApp(t *testing.T) *testEnv {
+func setupTestApp(t *testing.T, allowPublicRegister ...bool) *testEnv {
 	t.Helper()
 	tempDir := t.TempDir()
 	dbPath := filepath.Join(tempDir, "test_shop.db")
@@ -91,9 +91,9 @@ func setupTestApp(t *testing.T) *testEnv {
 	orderUC := orderuc.New(orderRepo, cartRepo, catRepo, coupRepo, paymentGw, txManager, idGen)
 	revUC := reviewuc.New(revRepo, orderRepo, catRepo, idGen)
 	suppUC := supportuc.New(suppRepo, idGen)
-	adminUC := adminuc.New(catRepo, orderRepo, suppRepo, userRepo, adminRepo, txManager, idGen)
+	adminUC := adminuc.New(catRepo, orderRepo, suppRepo, userRepo, adminRepo, txManager, hasher, idGen)
 
-	authH := NewAuthHandler(authUC)
+	authH := NewAuthHandler(authUC, allowPublicRegister...)
 	catH := NewCatalogHandler(catUC)
 	cartH := NewCartHandler(cartUC)
 	orderH := NewOrderHandler(orderUC)
@@ -174,6 +174,7 @@ func setupTestApp(t *testing.T) *testEnv {
 		adm.Get("/api/admin/tickets", adminH.ListTickets)
 		adm.Post("/api/admin/tickets/{id}/reply", adminH.ReplyTicket)
 		adm.Get("/api/admin/users", adminH.ListUsers)
+		adm.Post("/api/admin/users", adminH.CreateUser)
 		adm.Get("/api/admin/stats", adminH.GetStats)
 	})
 
@@ -218,7 +219,7 @@ func doJSONRequest(router *chi.Mux, method, path, token string, body any) *httpt
 }
 
 func TestBusinessFlow_EndToEnd(t *testing.T) {
-	env := setupTestApp(t)
+	env := setupTestApp(t, true)
 
 	// 1. Auth Flow: Register new user
 	newEmail := "alice@example.com"
@@ -413,4 +414,90 @@ func TestBusinessFlow_EndToEnd(t *testing.T) {
 	require.NoError(t, json.Unmarshal(wStats.Body.Bytes(), &stats))
 	assert.True(t, stats.TotalOrders >= 1)
 	assert.True(t, stats.TotalUsers >= 2)
+}
+
+func TestPublicRegisterLocked_AndAdminCreateUser(t *testing.T) {
+	// Default setupTestApp(t) keeps AllowPublicRegister = false
+	env := setupTestApp(t)
+
+	// 1. Public registration should return 403 registration_disabled
+	wReg := doJSONRequest(env.router, http.MethodPost, "/api/auth/register", "", map[string]string{
+		"email":    "outsider@example.com",
+		"password": "Password123!",
+		"name":     "Outsider",
+	})
+	assert.Equal(t, http.StatusForbidden, wReg.Code)
+	var errResp map[string]map[string]any
+	require.NoError(t, json.Unmarshal(wReg.Body.Bytes(), &errResp))
+	assert.Equal(t, "registration_disabled", errResp["error"]["code"])
+
+	// 2. Unauthenticated POST /api/admin/users -> 401
+	wUnauth := doJSONRequest(env.router, http.MethodPost, "/api/admin/users", "", map[string]string{
+		"email":    "newcust@example.com",
+		"password": "Password123!",
+		"name":     "New Cust",
+	})
+	assert.Equal(t, http.StatusUnauthorized, wUnauth.Code)
+
+	// 3. Customer token POST /api/admin/users -> 403
+	wCust := doJSONRequest(env.router, http.MethodPost, "/api/admin/users", env.custToken, map[string]string{
+		"email":    "newcust@example.com",
+		"password": "Password123!",
+		"name":     "New Cust",
+	})
+	assert.Equal(t, http.StatusForbidden, wCust.Code)
+
+	// 4. Admin creates a customer -> 201
+	wCreateCust := doJSONRequest(env.router, http.MethodPost, "/api/admin/users", env.adminToken, map[string]string{
+		"email":    "created.cust@example.com",
+		"password": "CustomerPass123!",
+		"name":     "Created Customer",
+		"role":     "customer",
+	})
+	assert.Equal(t, http.StatusCreated, wCreateCust.Code)
+	var custDTO UserDTO
+	require.NoError(t, json.Unmarshal(wCreateCust.Body.Bytes(), &custDTO))
+	assert.Equal(t, "created.cust@example.com", custDTO.Email)
+	assert.Equal(t, "customer", custDTO.Role)
+
+	// 5. Admin creates an admin -> 201
+	wCreateAdm := doJSONRequest(env.router, http.MethodPost, "/api/admin/users", env.adminToken, map[string]string{
+		"email":    "created.admin@example.com",
+		"password": "AdminPass123!",
+		"name":     "Created Admin",
+		"role":     "admin",
+	})
+	assert.Equal(t, http.StatusCreated, wCreateAdm.Code)
+	var admDTO UserDTO
+	require.NoError(t, json.Unmarshal(wCreateAdm.Body.Bytes(), &admDTO))
+	assert.Equal(t, "admin", admDTO.Role)
+
+	// 6. Duplicate email -> 409
+	wDup := doJSONRequest(env.router, http.MethodPost, "/api/admin/users", env.adminToken, map[string]string{
+		"email":    "created.cust@example.com",
+		"password": "CustomerPass123!",
+		"name":     "Dup",
+	})
+	assert.Equal(t, http.StatusConflict, wDup.Code)
+
+	// 7. Newly created users can log in and have expected role permissions
+	wLoginCust := doJSONRequest(env.router, http.MethodPost, "/api/auth/login", "", map[string]string{
+		"email":    "created.cust@example.com",
+		"password": "CustomerPass123!",
+	})
+	assert.Equal(t, http.StatusOK, wLoginCust.Code)
+	var loginCustResp AuthResponse
+	require.NoError(t, json.Unmarshal(wLoginCust.Body.Bytes(), &loginCustResp))
+	wCustAdminStats := doJSONRequest(env.router, http.MethodGet, "/api/admin/stats", loginCustResp.Token, nil)
+	assert.Equal(t, http.StatusForbidden, wCustAdminStats.Code)
+
+	wLoginAdm := doJSONRequest(env.router, http.MethodPost, "/api/auth/login", "", map[string]string{
+		"email":    "created.admin@example.com",
+		"password": "AdminPass123!",
+	})
+	assert.Equal(t, http.StatusOK, wLoginAdm.Code)
+	var loginAdmResp AuthResponse
+	require.NoError(t, json.Unmarshal(wLoginAdm.Body.Bytes(), &loginAdmResp))
+	wAdmStats := doJSONRequest(env.router, http.MethodGet, "/api/admin/stats", loginAdmResp.Token, nil)
+	assert.Equal(t, http.StatusOK, wAdmStats.Code)
 }

@@ -140,12 +140,40 @@ type fakeUserRepo struct {
 	users []user.User
 }
 
-func (f *fakeUserRepo) Create(ctx context.Context, u *user.User) error                 { return nil }
-func (f *fakeUserRepo) GetByID(ctx context.Context, id string) (*user.User, error)     { return nil, nil }
-func (f *fakeUserRepo) GetByEmail(ctx context.Context, email string) (*user.User, error) { return nil, nil }
-func (f *fakeUserRepo) Update(ctx context.Context, u *user.User) error                 { return nil }
+func (f *fakeUserRepo) Create(ctx context.Context, u *user.User) error {
+	f.users = append(f.users, *u)
+	return nil
+}
+func (f *fakeUserRepo) GetByID(ctx context.Context, id string) (*user.User, error) {
+	for i := range f.users {
+		if f.users[i].ID == id {
+			u := f.users[i]
+			return &u, nil
+		}
+	}
+	return nil, errors.New("not found")
+}
+func (f *fakeUserRepo) GetByEmail(ctx context.Context, email string) (*user.User, error) {
+	for i := range f.users {
+		if f.users[i].Email == email {
+			u := f.users[i]
+			return &u, nil
+		}
+	}
+	return nil, errors.New("not found")
+}
+func (f *fakeUserRepo) Update(ctx context.Context, u *user.User) error { return nil }
 func (f *fakeUserRepo) List(ctx context.Context, limit, offset int) ([]user.User, int, error) {
 	return f.users, len(f.users), nil
+}
+
+type fakePasswordHasher struct{}
+
+func (f fakePasswordHasher) Hash(password string) (string, error) {
+	return "hashed:" + password, nil
+}
+func (f fakePasswordHasher) Verify(password, hash string) bool {
+	return hash == "hashed:"+password
 }
 
 type fakeAdminRepo struct {
@@ -175,7 +203,7 @@ func TestAdminUsecase(t *testing.T) {
 	txManager := fakeTxManager{}
 	idGen := fakeIDGen{}
 
-	uc := New(catRepo, orderRepo, suppRepo, userRepo, adminRepo, txManager, idGen)
+	uc := New(catRepo, orderRepo, suppRepo, userRepo, adminRepo, txManager, fakePasswordHasher{}, idGen)
 	ctx := context.Background()
 
 	// Create Product
@@ -325,5 +353,80 @@ func TestAdminUsecase(t *testing.T) {
 	_, err = uc.ReplyTicket(ctx, "admin-1", "non-existent", "test", false)
 	if err == nil {
 		t.Fatalf("expected error replying to non-existent ticket")
+	}
+}
+
+func TestAdminUsecase_CreateUser(t *testing.T) {
+	userRepo := &fakeUserRepo{
+		users: []user.User{{ID: "u-existing", Email: "existing@lab.com", Role: user.RoleCustomer}},
+	}
+	uc := New(
+		&fakeCatalogRepo{products: make(map[string]*catalog.Product)},
+		&fakeOrderRepo{orders: make(map[string]*domainorder.Order)},
+		&fakeSupportRepo{tickets: make(map[string]*domainsupport.Ticket)},
+		userRepo,
+		&fakeAdminRepo{stats: &port.AdminStats{}},
+		fakeTxManager{},
+		fakePasswordHasher{},
+		fakeIDGen{},
+	)
+	ctx := context.Background()
+
+	// Create customer with default empty role
+	cust, err := uc.CreateUser(ctx, CreateUserInput{
+		Email:    "  NewCust@Lab.com ",
+		Password: "StrongPassword123!",
+		Name:     "New Customer",
+	})
+	if err != nil {
+		t.Fatalf("expected customer creation to succeed, got %v", err)
+	}
+	if cust.Email != "newcust@lab.com" || cust.Role != user.RoleCustomer || cust.PasswordHash != "hashed:StrongPassword123!" {
+		t.Fatalf("unexpected created customer: %+v", cust)
+	}
+
+	// Create admin
+	adm, err := uc.CreateUser(ctx, CreateUserInput{
+		Email:    "newadmin@lab.com",
+		Password: "AdminPassword123!",
+		Name:     "New Admin",
+		Role:     user.RoleAdmin,
+	})
+	if err != nil {
+		t.Fatalf("expected admin creation to succeed, got %v", err)
+	}
+	if adm.Role != user.RoleAdmin {
+		t.Fatalf("expected role admin, got %s", adm.Role)
+	}
+
+	// Duplicate email -> conflict
+	_, err = uc.CreateUser(ctx, CreateUserInput{
+		Email:    "existing@lab.com",
+		Password: "StrongPassword123!",
+		Name:     "Dup",
+	})
+	if err == nil {
+		t.Fatalf("expected conflict error for duplicate email")
+	}
+
+	// Short password -> validation
+	_, err = uc.CreateUser(ctx, CreateUserInput{
+		Email:    "short@lab.com",
+		Password: "short",
+		Name:     "Short",
+	})
+	if err == nil {
+		t.Fatalf("expected validation error for short password")
+	}
+
+	// Invalid role -> validation
+	_, err = uc.CreateUser(ctx, CreateUserInput{
+		Email:    "badrole@lab.com",
+		Password: "StrongPassword123!",
+		Name:     "Bad Role",
+		Role:     user.Role("superadmin"),
+	})
+	if err == nil {
+		t.Fatalf("expected validation error for invalid role")
 	}
 }

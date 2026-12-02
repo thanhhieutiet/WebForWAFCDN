@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import {
   FileCode,
   Search,
@@ -7,25 +8,45 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  ShieldAlert,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { useAuth } from '@/lib/authContext';
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CurlBlock } from '@/components/lab/CurlBlock';
 
 export function DocsPage(): React.JSX.Element {
+  const { isAdmin } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTag, setSelectedTag] = useState<string>('all');
   const [expandedEndpoints, setExpandedEndpoints] = useState<Record<string, boolean>>({});
 
-  // Query OpenAPI specification JSON
+  // Query OpenAPI specification JSON (Admin only)
   const { data: spec, isLoading, isError } = useQuery({
     queryKey: ['openapi-spec'],
     queryFn: async () => {
       const res = await api.get<any>('/openapi.json');
       return res.data;
     },
+    enabled: isAdmin,
   });
+
+  if (!isAdmin) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-20 text-center space-y-4">
+        <ShieldAlert className="mx-auto h-12 w-12 text-rose-500" />
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Truy cập bị từ chối (403)</h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Tài liệu đặc tả API (/openapi.json) chỉ dành riêng cho tài khoản Quản trị viên (Admin).
+        </p>
+        <Link to="/">
+          <Button variant="outline">Quay lại trang chủ</Button>
+        </Link>
+      </div>
+    );
+  }
 
   const handleDownload = () => {
     if (!spec) return;

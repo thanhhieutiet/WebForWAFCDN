@@ -12,11 +12,19 @@ import (
 )
 
 type AuthHandler struct {
-	authUC *auth.Usecase
+	authUC              *auth.Usecase
+	allowPublicRegister bool
 }
 
-func NewAuthHandler(authUC *auth.Usecase) *AuthHandler {
-	return &AuthHandler{authUC: authUC}
+func NewAuthHandler(authUC *auth.Usecase, allowPublicRegister ...bool) *AuthHandler {
+	allow := false
+	if len(allowPublicRegister) > 0 {
+		allow = allowPublicRegister[0]
+	}
+	return &AuthHandler{
+		authUC:              authUC,
+		allowPublicRegister: allow,
+	}
 }
 
 type RegisterRequest struct {
@@ -73,6 +81,11 @@ type AuthResponse struct {
 }
 
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
+	if !h.allowPublicRegister {
+		presenter.Error(w, r, errs.NewForbiddenWithCode("registration_disabled", "Public registration is disabled. Contact administrator."))
+		return
+	}
+
 	var req RegisterRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		presenter.Error(w, r, err)

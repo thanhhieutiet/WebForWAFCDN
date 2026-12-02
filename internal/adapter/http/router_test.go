@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"labshop/internal/adapter/security/jwt"
+	"labshop/internal/domain/user"
 	"labshop/internal/infrastructure/config"
 	"labshop/internal/usecase/port"
 )
@@ -107,5 +109,42 @@ func TestRouter_TutorialScenariosEndpoint(t *testing.T) {
 	wAlias := httptest.NewRecorder()
 	router.ServeHTTP(wAlias, reqAlias)
 	assert.Equal(t, http.StatusOK, wAlias.Code)
+}
+
+func TestRouter_OpenAPIDocsPermissions(t *testing.T) {
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	issuer := jwt.New("router-test-secret-key-at-least-32-chars")
+
+	custToken, err := issuer.IssueToken(&user.User{ID: "u-c", Email: "c@lab.local", Role: user.RoleCustomer})
+	require.NoError(t, err)
+	admToken, err := issuer.IssueToken(&user.User{ID: "u-a", Email: "a@lab.local", Role: user.RoleAdmin})
+	require.NoError(t, err)
+
+	// 1. EnableDocs = false -> 404 even for admin
+	routerDisabled := NewRouter(&config.Config{InstanceID: "test-node", EnableDocs: false}, logger, nil, nil, &BusinessHandlers{TokenIssuer: issuer})
+	req := httptest.NewRequest(http.MethodGet, "/openapi.json", nil)
+	req.Header.Set("Authorization", "Bearer "+admToken)
+	w := httptest.NewRecorder()
+	routerDisabled.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusNotFound, w.Code)
+
+	// 2. EnableDocs = true -> 401 unauth, 403 customer, 200 admin
+	routerEnabled := NewRouter(&config.Config{InstanceID: "test-node", EnableDocs: true}, logger, nil, nil, &BusinessHandlers{TokenIssuer: issuer})
+
+	wUnauth := httptest.NewRecorder()
+	routerEnabled.ServeHTTP(wUnauth, httptest.NewRequest(http.MethodGet, "/openapi.json", nil))
+	assert.Equal(t, http.StatusUnauthorized, wUnauth.Code)
+
+	reqCust := httptest.NewRequest(http.MethodGet, "/openapi.json", nil)
+	reqCust.Header.Set("Authorization", "Bearer "+custToken)
+	wCust := httptest.NewRecorder()
+	routerEnabled.ServeHTTP(wCust, reqCust)
+	assert.Equal(t, http.StatusForbidden, wCust.Code)
+
+	reqAdm := httptest.NewRequest(http.MethodGet, "/openapi.json", nil)
+	reqAdm.Header.Set("Authorization", "Bearer "+admToken)
+	wAdm := httptest.NewRecorder()
+	routerEnabled.ServeHTTP(wAdm, reqAdm)
+	assert.Equal(t, http.StatusOK, wAdm.Code)
 }
 

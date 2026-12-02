@@ -23,6 +23,7 @@ func TestConfig_LoadDefaults(t *testing.T) {
 	os.Unsetenv("STATIC_DIR")
 	os.Unsetenv("ENABLE_WS")
 	os.Unsetenv("ENABLE_DOCS")
+	os.Unsetenv("ALLOW_PUBLIC_REGISTER")
 	os.Unsetenv("ORIGIN_GZIP")
 	os.Unsetenv("LOG_LEVEL")
 
@@ -41,6 +42,7 @@ func TestConfig_LoadDefaults(t *testing.T) {
 	assert.Equal(t, "web/static", cfg.StaticDir)
 	assert.True(t, cfg.EnableWS)
 	assert.True(t, cfg.EnableDocs)
+	assert.False(t, cfg.AllowPublicRegister)
 	assert.Equal(t, "off", cfg.OriginGzip)
 	assert.Equal(t, "info", cfg.LogLevel)
 }
@@ -70,4 +72,11 @@ func TestConfig_ProductionJWTValidation(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, cfg)
 	assert.Equal(t, "production", cfg.AppEnv)
+}
+
+func TestConfig_AllowPublicRegisterOverride(t *testing.T) {
+	t.Setenv("ALLOW_PUBLIC_REGISTER", "true")
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.True(t, cfg.AllowPublicRegister)
 }

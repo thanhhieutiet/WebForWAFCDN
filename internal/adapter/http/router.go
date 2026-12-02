@@ -91,11 +91,13 @@ func NewRouter(cfg *config.Config, log *slog.Logger, labHandler *handler.LabHand
 	r.Get("/robots.txt", labHandler.Robots)
 	r.Get("/sitemap.xml", labHandler.Sitemap)
 
-	// Protected Specification (Authentication Required)
-	r.Group(func(sec chi.Router) {
-		sec.Use(middleware.RequireAuth)
-		sec.Get("/openapi.json", labHandler.OpenAPI)
-	})
+	// Protected Specification (Admin Authentication Required)
+	if cfg.EnableDocs {
+		r.Group(func(sec chi.Router) {
+			sec.Use(middleware.RequireAdmin)
+			sec.Get("/openapi.json", labHandler.OpenAPI)
+		})
+	}
 
 	// Tutorial endpoints
 	var tutorialHandler *handler.TutorialHandler
@@ -195,6 +197,7 @@ func NewRouter(cfg *config.Config, log *slog.Logger, labHandler *handler.LabHand
 				adm.Get("/api/admin/tickets", b.Admin.ListTickets)
 				adm.Post("/api/admin/tickets/{id}/reply", b.Admin.ReplyTicket)
 				adm.Get("/api/admin/users", b.Admin.ListUsers)
+				adm.Post("/api/admin/users", b.Admin.CreateUser)
 				adm.Get("/api/admin/stats", b.Admin.GetStats)
 			})
 		}

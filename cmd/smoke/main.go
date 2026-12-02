@@ -83,6 +83,7 @@ func (c *SmokeClient) RunAll() ([]TestResult, bool) {
 	allPassed := true
 
 	var firstProductID string
+	var adminToken string
 	var customerToken string
 	var orderID string
 
@@ -286,7 +287,7 @@ func (c *SmokeClient) RunAll() ([]TestResult, bool) {
 		}
 	}
 
-	// 9. Customer register & login -> 200 with token
+	// 9. Public register locked (403) + Admin creates customer + Customer login -> 200 with token
 	{
 		start := time.Now()
 		uniqueEmail := fmt.Sprintf("smoke_%d@labshop.local", time.Now().UnixNano())
@@ -301,30 +302,65 @@ func (c *SmokeClient) RunAll() ([]TestResult, bool) {
 		}
 		regResp, _, regErr := c.postJSON("/api/auth/register", regPayload, nil)
 		if regErr != nil {
-			record(TestResult{9, "Customer register & login", "/api/auth/register", 0, time.Since(start), false, regErr.Error()})
-		} else if regResp.StatusCode != http.StatusCreated && regResp.StatusCode != http.StatusOK {
-			record(TestResult{9, "Customer register & login", "/api/auth/register", regResp.StatusCode, time.Since(start), false, fmt.Sprintf("register failed with %d", regResp.StatusCode)})
+			record(TestResult{9, "Admin provision & customer login", "/api/auth/register", 0, time.Since(start), false, regErr.Error()})
+		} else if regResp.StatusCode != http.StatusForbidden {
+			record(TestResult{9, "Admin provision & customer login", "/api/auth/register", regResp.StatusCode, time.Since(start), false, fmt.Sprintf("expected 403 when public register locked, got %d", regResp.StatusCode)})
 		} else {
-			// Login
-			loginPayload := map[string]any{
-				"email":    uniqueEmail,
-				"password": password,
-			}
-			loginResp, loginBody, loginErr := c.postJSON("/api/auth/login", loginPayload, nil)
-			dur := time.Since(start)
-			if loginErr != nil {
-				record(TestResult{9, "Customer register & login", "/api/auth/login", 0, dur, false, loginErr.Error()})
-			} else if loginResp.StatusCode != http.StatusOK {
-				record(TestResult{9, "Customer register & login", "/api/auth/login", loginResp.StatusCode, dur, false, fmt.Sprintf("login failed with %d", loginResp.StatusCode)})
+			// Login as admin to provision smoke customer
+			admLoginResp, admLoginBody, admLoginErr := c.postJSON("/api/auth/login", map[string]any{
+				"email":    c.adminEmail,
+				"password": c.adminPass,
+			}, nil)
+			if admLoginErr != nil {
+				record(TestResult{9, "Admin provision & customer login", "/api/auth/login", 0, time.Since(start), false, admLoginErr.Error()})
+			} else if admLoginResp.StatusCode != http.StatusOK {
+				record(TestResult{9, "Admin provision & customer login", "/api/auth/login", admLoginResp.StatusCode, time.Since(start), false, fmt.Sprintf("admin login failed with %d", admLoginResp.StatusCode)})
 			} else {
-				var authRes struct {
+				var admAuth struct {
 					Token string `json:"token"`
 				}
-				if err := json.Unmarshal(loginBody, &authRes); err != nil || authRes.Token == "" {
-					record(TestResult{9, "Customer register & login", "/api/auth/login", loginResp.StatusCode, dur, false, "token missing in login response"})
+				if err := json.Unmarshal(admLoginBody, &admAuth); err != nil || admAuth.Token == "" {
+					record(TestResult{9, "Admin provision & customer login", "/api/auth/login", admLoginResp.StatusCode, time.Since(start), false, "admin token missing"})
 				} else {
-					customerToken = authRes.Token
-					record(TestResult{9, "Customer register & login", "/api/auth/login", loginResp.StatusCode, dur, true, ""})
+					adminToken = admAuth.Token
+					createResp, _, createErr := c.postJSON("/api/admin/users", map[string]any{
+						"email":    uniqueEmail,
+						"password": password,
+						"name":     "Smoke Tester",
+						"phone":    "0912345678",
+						"address":  "123 Smoke Test St",
+						"role":     "customer",
+					}, map[string]string{
+						"Authorization": "Bearer " + adminToken,
+					})
+					if createErr != nil {
+						record(TestResult{9, "Admin provision & customer login", "/api/admin/users", 0, time.Since(start), false, createErr.Error()})
+					} else if createResp.StatusCode != http.StatusCreated {
+						record(TestResult{9, "Admin provision & customer login", "/api/admin/users", createResp.StatusCode, time.Since(start), false, fmt.Sprintf("admin create user failed with %d", createResp.StatusCode)})
+					} else {
+						// Login as provisioned customer
+						loginPayload := map[string]any{
+							"email":    uniqueEmail,
+							"password": password,
+						}
+						loginResp, loginBody, loginErr := c.postJSON("/api/auth/login", loginPayload, nil)
+						dur := time.Since(start)
+						if loginErr != nil {
+							record(TestResult{9, "Admin provision & customer login", "/api/auth/login", 0, dur, false, loginErr.Error()})
+						} else if loginResp.StatusCode != http.StatusOK {
+							record(TestResult{9, "Admin provision & customer login", "/api/auth/login", loginResp.StatusCode, dur, false, fmt.Sprintf("login failed with %d", loginResp.StatusCode)})
+						} else {
+							var authRes struct {
+								Token string `json:"token"`
+							}
+							if err := json.Unmarshal(loginBody, &authRes); err != nil || authRes.Token == "" {
+								record(TestResult{9, "Admin provision & customer login", "/api/auth/login", loginResp.StatusCode, dur, false, "token missing in login response"})
+							} else {
+								customerToken = authRes.Token
+								record(TestResult{9, "Admin provision & customer login", "/api/auth/login", loginResp.StatusCode, dur, true, ""})
+							}
+						}
+					}
 				}
 			}
 		}
@@ -434,54 +470,61 @@ func (c *SmokeClient) RunAll() ([]TestResult, bool) {
 	// 13. Admin login & GET /api/admin/stats -> 200
 	{
 		start := time.Now()
-		loginPayload := map[string]any{
-			"email":    c.adminEmail,
-			"password": c.adminPass,
-		}
-		admLoginResp, admLoginBody, admLoginErr := c.postJSON("/api/auth/login", loginPayload, nil)
-		if admLoginErr != nil {
-			record(TestResult{13, "Admin stats", "/api/admin/stats", 0, time.Since(start), false, admLoginErr.Error()})
-		} else if admLoginResp.StatusCode != http.StatusOK {
-			record(TestResult{13, "Admin stats", "/api/admin/stats", admLoginResp.StatusCode, time.Since(start), false, fmt.Sprintf("admin login failed: %d", admLoginResp.StatusCode)})
-		} else {
-			var admAuth struct {
-				Token string `json:"token"`
+		if adminToken == "" {
+			loginPayload := map[string]any{
+				"email":    c.adminEmail,
+				"password": c.adminPass,
 			}
-			if err := json.Unmarshal(admLoginBody, &admAuth); err != nil || admAuth.Token == "" {
-				record(TestResult{13, "Admin stats", "/api/admin/stats", admLoginResp.StatusCode, time.Since(start), false, "admin token missing"})
+			admLoginResp, admLoginBody, admLoginErr := c.postJSON("/api/auth/login", loginPayload, nil)
+			if admLoginErr == nil && admLoginResp.StatusCode == http.StatusOK {
+				var admAuth struct {
+					Token string `json:"token"`
+				}
+				if err := json.Unmarshal(admLoginBody, &admAuth); err == nil {
+					adminToken = admAuth.Token
+				}
+			}
+		}
+
+		if adminToken == "" {
+			record(TestResult{13, "Admin stats", "/api/admin/stats", 0, time.Since(start), false, "admin token missing"})
+		} else {
+			statsResp, statsBody, statsErr := c.get("/api/admin/stats", map[string]string{
+				"Authorization": "Bearer " + adminToken,
+			})
+			dur := time.Since(start)
+			if statsErr != nil {
+				record(TestResult{13, "Admin stats", "/api/admin/stats", 0, dur, false, statsErr.Error()})
+			} else if statsResp.StatusCode != http.StatusOK {
+				record(TestResult{13, "Admin stats", "/api/admin/stats", statsResp.StatusCode, dur, false, fmt.Sprintf("expected 200, got %d", statsResp.StatusCode)})
 			} else {
-				statsResp, statsBody, statsErr := c.get("/api/admin/stats", map[string]string{
-					"Authorization": "Bearer " + admAuth.Token,
-				})
-				dur := time.Since(start)
-				if statsErr != nil {
-					record(TestResult{13, "Admin stats", "/api/admin/stats", 0, dur, false, statsErr.Error()})
-				} else if statsResp.StatusCode != http.StatusOK {
-					record(TestResult{13, "Admin stats", "/api/admin/stats", statsResp.StatusCode, dur, false, fmt.Sprintf("expected 200, got %d", statsResp.StatusCode)})
+				var stats struct {
+					TotalUsers  int `json:"total_users"`
+					TotalOrders int `json:"total_orders"`
+				}
+				if err := json.Unmarshal(statsBody, &stats); err != nil {
+					record(TestResult{13, "Admin stats", "/api/admin/stats", statsResp.StatusCode, dur, false, "invalid stats json"})
 				} else {
-					var stats struct {
-						TotalUsers  int `json:"total_users"`
-						TotalOrders int `json:"total_orders"`
-					}
-					if err := json.Unmarshal(statsBody, &stats); err != nil {
-						record(TestResult{13, "Admin stats", "/api/admin/stats", statsResp.StatusCode, dur, false, "invalid stats json"})
-					} else {
-						record(TestResult{13, "Admin stats", "/api/admin/stats", statsResp.StatusCode, dur, true, ""})
-					}
+					record(TestResult{13, "Admin stats", "/api/admin/stats", statsResp.StatusCode, dur, true, ""})
 				}
 			}
 		}
 	}
 
-	// 14. GET /openapi.json (Protected) -> 200 with Bearer token, 401 without
+	// 14. GET /openapi.json (Admin Protected) -> 401 without token, 403 for customer, 200 for admin
 	{
 		start := time.Now()
 		respUnauth, _, _ := c.get("/openapi.json", nil)
+		respCust, _, _ := c.get("/openapi.json", map[string]string{
+			"Authorization": "Bearer " + customerToken,
+		})
 		if respUnauth != nil && respUnauth.StatusCode != http.StatusUnauthorized {
 			record(TestResult{14, "OpenAPI spec JSON", "/openapi.json", respUnauth.StatusCode, time.Since(start), false, "expected 401 Unauthorized without token"})
+		} else if respCust != nil && respCust.StatusCode != http.StatusForbidden {
+			record(TestResult{14, "OpenAPI spec JSON", "/openapi.json", respCust.StatusCode, time.Since(start), false, fmt.Sprintf("expected 403 Forbidden for customer, got %d", respCust.StatusCode)})
 		} else {
 			resp, body, err := c.get("/openapi.json", map[string]string{
-				"Authorization": "Bearer " + customerToken,
+				"Authorization": "Bearer " + adminToken,
 			})
 			dur := time.Since(start)
 			if err != nil {

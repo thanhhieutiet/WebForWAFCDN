@@ -59,6 +59,17 @@ export function AdminPage(): React.JSX.Element {
   const [replyContent, setReplyContent] = useState('');
   const [closeOnReply, setCloseOnReply] = useState(false);
 
+  // User Create state
+  const [createUserModalOpen, setCreateUserModalOpen] = useState(false);
+  const [userForm, setUserForm] = useState({
+    name: '',
+    email: '',
+    password: '',
+    role: 'customer' as 'customer' | 'admin',
+    phone: '',
+    address: '',
+  });
+
   // Queries
   const { data: stats } = useQuery({
     queryKey: ['admin-stats'],
@@ -175,6 +186,31 @@ export function AdminPage(): React.JSX.Element {
     },
     onError: (err: any) => {
       toast.error('Lỗi khi xóa sản phẩm', { description: err?.message });
+    },
+  });
+
+  // User Create mutation
+  const createUserMutation = useMutation({
+    mutationFn: async () => {
+      const res = await api.post('/api/admin/users', userForm);
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success('Đã tạo tài khoản người dùng mới');
+      setCreateUserModalOpen(false);
+      setUserForm({
+        name: '',
+        email: '',
+        password: '',
+        role: 'customer',
+        phone: '',
+        address: '',
+      });
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
+    },
+    onError: (err: any) => {
+      toast.error('Lỗi tạo người dùng', { description: err?.message });
     },
   });
 
@@ -602,13 +638,19 @@ export function AdminPage(): React.JSX.Element {
         {/* Tab 5: Users List */}
         {activeTab === 'users' && (
           <div className="space-y-6">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                Danh sách Người dùng
-              </h1>
-              <p className="text-xs text-slate-500 mt-1">
-                Tài khoản khách hàng và quản trị viên đã đăng ký
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  Danh sách Người dùng
+                </h1>
+                <p className="text-xs text-slate-500 mt-1">
+                  Tài khoản khách hàng và quản trị viên đã đăng ký
+                </p>
+              </div>
+              <Button onClick={() => setCreateUserModalOpen(true)} className="gap-1.5 text-xs self-start sm:self-center">
+                <Plus className="h-4 w-4" />
+                <span>Tạo người dùng</span>
+              </Button>
             </div>
 
             <div className="rounded-card border border-slate-200 bg-white overflow-hidden shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -770,6 +812,94 @@ export function AdminPage(): React.JSX.Element {
             </Button>
             <Button type="submit" loading={replyTicketMutation.isPending}>
               Gửi phản hồi
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Create User Modal */}
+      <Dialog
+        open={createUserModalOpen}
+        onOpenChange={setCreateUserModalOpen}
+        title="Tạo Tài khoản Người dùng Mới"
+        description="Cấp phát tài khoản mới và gán vai trò truy cập (Customer hoặc Admin)"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            createUserMutation.mutate();
+          }}
+          className="space-y-4 text-xs"
+        >
+          <div>
+            <label className="font-semibold block mb-1">Họ và tên</label>
+            <Input
+              placeholder="Nguyễn Văn A"
+              value={userForm.name}
+              onChange={(e) => setUserForm({ ...userForm, name: e.target.value })}
+            />
+          </div>
+
+          <div>
+            <label className="font-semibold block mb-1">Email *</label>
+            <Input
+              type="email"
+              required
+              placeholder="user@example.com"
+              value={userForm.email}
+              onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+            />
+          </div>
+
+          <div>
+            <label className="font-semibold block mb-1">Mật khẩu (≥ 10 ký tự) *</label>
+            <Input
+              type="password"
+              required
+              minLength={10}
+              placeholder="••••••••••"
+              value={userForm.password}
+              onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
+            />
+          </div>
+
+          <div>
+            <label className="font-semibold block mb-1">Vai trò (Quyền) *</label>
+            <select
+              value={userForm.role}
+              onChange={(e) => setUserForm({ ...userForm, role: e.target.value as 'customer' | 'admin' })}
+              className="w-full rounded-control border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600"
+            >
+              <option value="customer">customer (Khách hàng)</option>
+              <option value="admin">admin (Quản trị viên)</option>
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold block mb-1">Số điện thoại</label>
+              <Input
+                placeholder="0912345678"
+                value={userForm.phone}
+                onChange={(e) => setUserForm({ ...userForm, phone: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Địa chỉ</label>
+              <Input
+                placeholder="Hà Nội"
+                value={userForm.address}
+                onChange={(e) => setUserForm({ ...userForm, address: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t">
+            <Button type="button" variant="outline" onClick={() => setCreateUserModalOpen(false)}>
+              Hủy
+            </Button>
+            <Button type="submit" loading={createUserMutation.isPending}>
+              Tạo tài khoản
             </Button>
           </div>
         </form>

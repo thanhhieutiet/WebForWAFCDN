@@ -23,6 +23,7 @@ type Config struct {
 	StaticDir           string
 	EnableWS            bool
 	EnableDocs          bool
+	AllowPublicRegister bool
 	OriginGzip          string
 	LogLevel            string
 	DBPath              string
@@ -60,6 +61,7 @@ func Load() (*Config, error) {
 	staticDir := getEnv("STATIC_DIR", "web/static")
 	enableWS := getEnvBool("ENABLE_WS", true)
 	enableDocs := getEnvBool("ENABLE_DOCS", true)
+	allowPublicRegister := getEnvBool("ALLOW_PUBLIC_REGISTER", false)
 	originGzip := getEnv("ORIGIN_GZIP", "off")
 
 	dbPath := getEnv("DB_PATH", "labshop.db")
@@ -101,6 +103,7 @@ func Load() (*Config, error) {
 		StaticDir:           staticDir,
 		EnableWS:            enableWS,
 		EnableDocs:          enableDocs,
+		AllowPublicRegister: allowPublicRegister,
 		OriginGzip:          originGzip,
 		LogLevel:            logLevel,
 		DBPath:              dbPath,

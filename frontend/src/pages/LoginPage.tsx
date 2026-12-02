@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -323,13 +323,6 @@ export function LoginPage(): React.JSX.Element {
               <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                 Hệ thống tự động khóa tạm thời 15 phút nếu phát hiện thử sai mật khẩu quá 5 lần liên tiếp.
               </p>
-            </div>
-
-            <div className="text-center text-xs text-slate-500 dark:text-slate-400">
-              Chưa có tài khoản?{' '}
-              <Link to="/register" className="font-semibold text-teal-600 hover:text-teal-700 dark:text-teal-400 hover:underline">
-                Đăng ký tài khoản
-              </Link>
             </div>
           </div>
 

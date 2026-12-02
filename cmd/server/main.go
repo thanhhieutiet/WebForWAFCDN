@@ -109,12 +109,12 @@ func main() {
 	orderUC := orderuc.New(orderRepo, cartRepo, catalogRepo, couponRepo, paymentGw, txManager, idGen)
 	reviewUC := reviewuc.New(reviewRepo, orderRepo, catalogRepo, idGen)
 	supportUC := supportuc.New(supportRepo, idGen)
-	adminUC := adminuc.New(catalogRepo, orderRepo, supportRepo, userRepo, adminRepo, txManager, idGen)
+	adminUC := adminuc.New(catalogRepo, orderRepo, supportRepo, userRepo, adminRepo, txManager, hasher, idGen)
 	scenarioRepo := embedded.MustNewRepository()
 	tutorialUC := tutorialuc.New(scenarioRepo)
 
 	// HTTP Handlers
-	authHandler := handler.NewAuthHandler(authUC)
+	authHandler := handler.NewAuthHandler(authUC, cfg.AllowPublicRegister)
 	catalogHandler := handler.NewCatalogHandler(catalogUC)
 	cartHandler := handler.NewCartHandler(cartUC)
 	orderHandler := handler.NewOrderHandler(orderUC)
