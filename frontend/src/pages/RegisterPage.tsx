@@ -1,13 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ShieldCheck,
+  Store,
   ArrowRight,
-  Shield,
+  Package,
+  ShoppingBag,
   LockKeyhole,
   Sun,
   Moon,
-  Server,
 } from 'lucide-react';
 import { useTheme } from '@/lib/themeContext';
 import { Button } from '@/components/ui/button';
@@ -30,16 +30,13 @@ export function RegisterPage(): React.JSX.Element {
         <div className="relative z-10">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-500/20 text-teal-400 ring-1 ring-teal-500/40 shadow-inner">
-              <ShieldCheck className="h-6 w-6 text-teal-400" />
+              <Store className="h-6 w-6 text-teal-400" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xl font-bold tracking-tight text-white">LabShop</span>
-                <span className="rounded-full bg-teal-500/20 px-2 py-0.5 text-[10px] font-semibold text-teal-300 ring-1 ring-teal-500/30">
-                  WAAP & CDN
-                </span>
+                <span className="text-xl font-bold tracking-tight text-white">TMH</span>
               </div>
-              <p className="text-xs text-slate-400">CMC Telecom Cloud Security Hands-on Lab</p>
+              <p className="text-xs text-slate-400">Hệ thống đặt hàng &amp; quản trị</p>
             </div>
           </div>
         </div>
@@ -48,53 +45,46 @@ export function RegisterPage(): React.JSX.Element {
         <div className="relative z-10 my-auto py-10 space-y-8">
           <div className="space-y-3">
             <h1 className="text-3xl xl:text-4xl font-extrabold tracking-tight text-white leading-tight">
-              Tạo Tài Khoản & <br />
+              Đăng nhập <br />
               <span className="bg-gradient-to-r from-teal-400 via-teal-200 to-sky-400 bg-clip-text text-transparent">
-                Tham Gia Môi Trường Lab
+                Cổng thông tin TMH
               </span>
             </h1>
             <p className="text-sm text-slate-400 max-w-lg leading-relaxed">
-              Khởi tạo hồ sơ người dùng để trải nghiệm đầy đủ các tính năng thương mại điện tử,
-              thử nghiệm giỏ hàng, đặt hàng Idempotent và thực hành kịch bản an ninh mạng.
+              Cổng truy cập dành cho thành viên và quản trị viên để tra cứu sản phẩm,
+              theo dõi đơn hàng và xử lý yêu cầu hỗ trợ.
             </p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 max-w-lg">
             <div className="flex items-start gap-3.5 rounded-xl bg-slate-800/60 p-3.5 ring-1 ring-slate-700/60 backdrop-blur-sm">
               <div className="rounded-lg bg-teal-500/20 p-2 text-teal-400">
-                <Shield className="h-4 w-4" />
+                <Package className="h-4 w-4" />
               </div>
               <div className="text-xs">
-                <div className="font-semibold text-slate-200">Bảo mật mật khẩu Argon2id</div>
-                <div className="text-slate-400 mt-0.5">Mật khẩu được băm an toàn theo tiêu chuẩn mã hóa chống dò quét GPU hiện đại.</div>
+                <div className="font-semibold text-slate-200">Danh mục sản phẩm</div>
+                <div className="text-slate-400 mt-0.5">Tra cứu thông tin, tình trạng tồn kho và bảng giá cập nhật.</div>
               </div>
             </div>
 
             <div className="flex items-start gap-3.5 rounded-xl bg-slate-800/60 p-3.5 ring-1 ring-slate-700/60 backdrop-blur-sm">
               <div className="rounded-lg bg-sky-500/20 p-2 text-sky-400">
-                <LockKeyhole className="h-4 w-4" />
+                <ShoppingBag className="h-4 w-4" />
               </div>
               <div className="text-xs">
-                <div className="font-semibold text-slate-200">Xác thực Stateless JWT</div>
-                <div className="text-slate-400 mt-0.5">Phiên làm việc bảo mật cao với chuẩn JSON Web Token mã hóa khóa ký 256-bit.</div>
+                <div className="font-semibold text-slate-200">Quản lý đơn hàng</div>
+                <div className="text-slate-400 mt-0.5">Theo dõi giỏ hàng, thanh toán và tiến độ xử lý đơn hàng.</div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Bottom Topology Indicator */}
+        {/* Bottom Footer Indicator */}
         <div className="relative z-10 pt-6 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-500">
-          <div className="flex items-center gap-2 font-mono text-[11px] text-slate-400">
-            <Server className="h-3.5 w-3.5 text-teal-400" />
-            <span>Client</span>
-            <span>➔</span>
-            <span className="text-teal-300">CMC CDN</span>
-            <span>➔</span>
-            <span className="text-sky-300">CMC WAF</span>
-            <span>➔</span>
-            <span className="text-slate-200">EC2 Origin</span>
+          <div className="text-[11px] text-slate-400">
+            Hệ thống truy cập nội bộ
           </div>
-          <div>v2.0 Enterprise</div>
+          <div>© 2026 TMH</div>
         </div>
       </div>
 
@@ -120,26 +110,23 @@ export function RegisterPage(): React.JSX.Element {
           {/* Mobile-only Branding */}
           <div className="lg:hidden text-center space-y-2">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-teal-600 text-white shadow-md">
-              <ShieldCheck className="h-7 w-7" />
+              <Store className="h-7 w-7" />
             </div>
             <div className="flex items-center justify-center gap-2">
-              <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">LabShop</h2>
-              <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-300">
-                WAAP & CDN
-              </span>
+              <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">TMH</h2>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Khởi tạo tài khoản thực hành phòng Lab
+              Cổng thông tin hệ thống
             </p>
           </div>
 
           {/* Form Header */}
           <div className="space-y-1.5 text-center lg:text-left">
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Đăng ký công khai đã đóng
+              Đăng ký chưa mở công khai
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Hệ thống LabShop chỉ cấp phát tài khoản nội bộ thông qua Quản trị viên.
+              Hệ thống TMH hiện chỉ hỗ trợ đăng nhập bằng tài khoản đã được cấp.
             </p>
           </div>
 
@@ -150,7 +137,7 @@ export function RegisterPage(): React.JSX.Element {
               <div className="space-y-1.5 leading-relaxed">
                 <p className="font-semibold">Không hỗ trợ tự đăng ký tài khoản</p>
                 <p className="text-amber-800/90 dark:text-amber-300/90">
-                  Để bảo vệ tài liệu API và môi trường thực hành WAAP/CDN, chỉ tài khoản Quản trị viên (Admin) mới có quyền tạo mới và phân quyền người dùng.
+                  Vui lòng liên hệ quản trị viên nếu bạn cần được cấp tài khoản và phân quyền truy cập.
                 </p>
               </div>
             </div>
@@ -161,7 +148,7 @@ export function RegisterPage(): React.JSX.Element {
                 size="lg"
                 className="w-full gap-2 rounded-xl h-10 bg-teal-600 hover:bg-teal-700 text-white font-medium shadow-md shadow-teal-600/20 transition-all"
               >
-                <span>Quay lại trang Đăng nhập</span>
+                <span>Quay lại đăng nhập</span>
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </Link>

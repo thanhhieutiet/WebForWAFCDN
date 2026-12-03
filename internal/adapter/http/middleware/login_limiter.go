@@ -135,11 +135,11 @@ func (l *LoginLimiter) RecordSuccess(ip string) {
 func (l *LoginLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := GetClientIP(r)
-		allowed, remaining := l.CheckAllowed(ip)
+		allowed, _ := l.CheckAllowed(ip)
 		if !allowed {
 			w.Header().Set("Retry-After", "900")
 			presenter.Error(w, r, errs.NewBusinessRule("too_many_attempts",
-				"Tài khoản hoặc IP đã bị tạm khóa do nhập sai mật khẩu quá 5 lần. Vui lòng thử lại sau "+remaining.Round(time.Second).String()+"."))
+				"Quá nhiều lần thử đăng nhập. Vui lòng thử lại sau."))
 			return
 		}
 		next.ServeHTTP(w, r)

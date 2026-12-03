@@ -114,10 +114,10 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	clientIP := middleware.GetClientIP(r)
 
 	// Check if IP is currently locked out due to excessive failed attempts
-	if allowed, remaining := middleware.DefaultLoginLimiter.CheckAllowed(clientIP); !allowed {
+	if allowed, _ := middleware.DefaultLoginLimiter.CheckAllowed(clientIP); !allowed {
 		w.Header().Set("Retry-After", "900")
 		presenter.Error(w, r, errs.NewBusinessRule("too_many_attempts",
-			"Tài khoản hoặc IP đã bị tạm khóa do nhập sai mật khẩu quá 5 lần. Vui lòng thử lại sau "+remaining.Round(time.Second).String()+"."))
+			"Quá nhiều lần thử đăng nhập. Vui lòng thử lại sau."))
 		return
 	}
 
